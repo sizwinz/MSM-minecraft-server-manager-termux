@@ -44,3 +44,51 @@ jobs:
 
       - name: Compile Python sources
         run: python -m compileall msm.py core db ui utils tests platforms process
+
+  installer:
+    name: Installer Lint & Container Tests
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Validate shell syntax and ShellCheck
+        run: |
+          bash -n install.sh
+          shellcheck -S info install.sh
+
+      - name: Test fresh install in Alpine, Debian, and Arch containers
+        run: |
+          git clone --bare . /tmp/msm-repo.git
+          chmod -R a+rX /tmp/msm-repo.git
+
+          docker run --rm \
+            -v "$PWD/install.sh:/src/install.sh:ro" \
+            -v "/tmp/msm-repo.git:/repo.git:ro" \
+            alpine:latest sh -lc '
+              apk add --no-cache bash curl >/dev/null &&
+              cp -r /repo.git /tmp/repo.git &&
+              cat /src/install.sh | MSM_REPO_URL="file:///tmp/repo.git" MSM_INSTALL_DIR="/opt/msm test" bash &&
+              "/opt/msm test/.venv/bin/python" "/opt/msm test/msm.py" --diagnostics >/dev/null
+            '
+
+          docker run --rm \
+            -v "$PWD/install.sh:/src/install.sh:ro" \
+            -v "/tmp/msm-repo.git:/repo.git:ro" \
+            debian:bookworm-slim sh -lc '
+              cp -r /repo.git /tmp/repo.git &&
+              cat /src/install.sh | MSM_REPO_URL="file:///tmp/repo.git" MSM_INSTALL_DIR="/opt/msm test" bash &&
+              "/opt/msm test/.venv/bin/python" "/opt/msm test/msm.py" --diagnostics >/dev/null
+            '
+
+          docker run --rm \
+            -v "$PWD/install.sh:/src/install.sh:ro" \
+            -v "/tmp/msm-repo.git:/repo.git:ro" \
+            archlinux:latest sh -lc '
+              cp -r /repo.git /tmp/repo.git &&
+              cat /src/install.sh | MSM_REPO_URL="file:///tmp/repo.git" bash &&
+              /root/MSM-minecraft-server-manager-termux/.venv/bin/python /root/MSM-minecraft-server-manager-termux/msm.py --diagnostics >/dev/null
+            '

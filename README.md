@@ -149,6 +149,17 @@ MSM enforces a strict Java compatibility policy to prevent server crashes caused
 curl -fsSL https://raw.githubusercontent.com/sizwinz/MSM-minecraft-server-manager-termux/main/install.sh | bash
 ```
 
+On minimal Alpine Linux containers or installations that only ship `ash` and `wget`, install `bash` and `curl` first:
+```sh
+apk add --no-cache bash curl
+```
+
+**Installer options & troubleshooting:**
+- **Custom directory**: set `MSM_INSTALL_DIR="/path/to/msm"` (or run `bash install.sh --dir "/path/to/msm"`). Running `bash install.sh` inside an existing checkout reuses that directory.
+- **Verbose / dry-run**: set `VERBOSE=1` (or pass `--verbose`) for live output, or `MSM_INSTALL_DRY_RUN=1` (`--dry-run`) to preview commands without modifying files.
+- **Failure diagnostics**: if a fatal step fails, the installer prints the failed step, log file location, and recent log lines. Optional integrations (such as `playit` or `php-cli`) log warnings without aborting installation.
+- **Repeated runs**: re-running `install.sh` reuses valid checkouts and virtual environments without removing server data or configurations.
+
 #### Windows 10 / 11 (PowerShell)
 ```powershell
 irm https://raw.githubusercontent.com/sizwinz/MSM-minecraft-server-manager-termux/main/install.ps1 | iex
