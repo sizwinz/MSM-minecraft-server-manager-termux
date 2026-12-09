@@ -1316,3 +1316,176 @@ def test_interrupted_install_cleans_up_temp_files_and_interactive_pty_works(
     pty_output = b"".join(chunks).decode("utf-8", errors="replace")
     assert pty_rc == 0, pty_output
     assert "MSM installed successfully!" in pty_output
+
+
+def test_dry_run_preserves_preexisting_sentinel_files_and_reports_dry_run_banner(
+    tmp_path: Path,
+) -> None:
+    fake_bin = tmp_path / "bin"
+    fake_bin.mkdir()
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    scratch_tmp = tmp_path / "scratch_tmp"
+    scratch_tmp.mkdir()
+    target_dir = tmp_path / "never-created-dir"
+
+    preexisting_dry_dir = scratch_tmp / "msm-install-dry-run"
+    preexisting_dry_dir.mkdir()
+    dir_sentinel = preexisting_dry_dir / "keep.txt"
+    dir_sentinel.write_text("keep-dir-sentinel", encoding="utf-8")
+
+    preexisting_log = scratch_tmp / "msm-install.log"
+    preexisting_log.write_text("keep-log-sentinel", encoding="utf-8")
+
+    for command in ("apk", "curl", "git", "python3", "chmod"):
+        _write_stub(fake_bin, command)
+    _write_stub(fake_bin, "id", "printf '1000\\n'\n")
+    _write_sudo_stub(fake_bin)
+
+    bash = _working_bash()
+    env = _build_env(
+        fake_bin,
+        bash,
+        {
+            "HOME": str(tmp_path),
+            "TMPDIR": str(scratch_tmp),
+            "MSM_INSTALL_DRY_RUN": "1",
+            "MSM_DISTRO": "alpine",
+            "MSM_INSTALL_DIR": str(target_dir),
+        },
+    )
+    env.pop("MSM_INSTALL_LOG", None)
+
+    result = subprocess.run(
+        [bash, str(INSTALLER), "--dry-run"],
+        cwd=outside,
+        env=env,
+        check=False,
+        stdin=subprocess.DEVNULL,
+        capture_output=True,
+        text=True,
+        timeout=30,
+    )
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert dir_sentinel.read_text(encoding="utf-8") == "keep-dir-sentinel"
+    assert preexisting_log.read_text(encoding="utf-8") == "keep-log-sentinel"
+    assert "MSM installed successfully!" not in result.stdout
+    assert "Dry run complete" in result.stdout
+    assert not target_dir.exists()
+
+    # Also ensure explicit MSM_INSTALL_LOG is neither modified nor removed in dry-run.
+    custom_log = tmp_path / "custom-existing.log"
+    custom_log.write_text("keep-custom-log", encoding="utf-8")
+    res_custom = subprocess.run(
+        [bash, str(INSTALLER), "--dry-run"],
+        cwd=outside,
+        env={**env, "MSM_INSTALL_LOG": str(custom_log)},
+        check=False,
+        stdin=subprocess.DEVNULL,
+        capture_output=True,
+        text=True,
+        timeout=30,
+    )
+    assert res_custom.returncode == 0, res_custom.stdout + res_custom.stderr
+    assert custom_log.read_text(encoding="utf-8") == "keep-custom-log"
+    assert "Dry run complete" in res_custom.stdout
+
+
+@pytest.mark.skipif(os.name == "nt", reason="POSIX signal and PTY checks")
+def test_interrupted_clone_cleans_up_staging_across_subshell_and_preserves_preexisting(
+    tmp_path: Path,
+) -> None:
+    import pty
+    import select
+    import signal
+    import time
+
+    fake_bin, remote_repo, call_log, install_log = _setup_non_dry_toolchain(
+        tmp_path, distro="alpine"
+    )
+    parent_dir = tmp_path / "targets"
+    parent_dir.mkdir()
+    preexisting_staging = parent_dir / ".msm-clone.preexisting"
+    preexisting_staging.mkdir()
+    preexisting_file = preexisting_staging / "keep.txt"
+    preexisting_file.write_text("keep-preexisting-staging", encoding="utf-8")
+
+    install_dir = parent_dir / "msm-app"
+    clone_started = tmp_path / "clone-started"
+
+    _write_stub(
+        fake_bin,
+        "git",
+        'if [ "$1" = "clone" ]; then\n'
+        "  shift\n"
+        '  dest=""\n'
+        '  for a in "$@"; do dest="$a"; done\n'
+        '  mkdir -p "$dest"\n'
+        '  touch "$dest/partial.txt"\n'
+        '  touch "$MSM_TEST_CLONE_STARTED"\n'
+        "  sleep 5\n"
+        "fi\n",
+    )
+
+    bash = _working_bash()
+    env = _build_env(
+        fake_bin,
+        bash,
+        {
+            "HOME": str(tmp_path),
+            "MSM_INSTALL_DRY_RUN": "0",
+            "MSM_DISTRO": "alpine",
+            "MSM_INSTALL_DIR": str(install_dir),
+            "MSM_INSTALL_LOG": str(install_log),
+            "MSM_TEST_FAKE_REPO": str(remote_repo),
+            "MSM_TEST_CALL_LOG": str(call_log),
+            "MSM_TEST_CLONE_STARTED": str(clone_started),
+        },
+    )
+
+    master_fd, slave_fd = pty.openpty()
+    proc = subprocess.Popen(
+        [bash, str(INSTALLER)],
+        cwd=tmp_path,
+        env=env,
+        stdin=slave_fd,
+        stdout=slave_fd,
+        stderr=slave_fd,
+        close_fds=True,
+    )
+    os.close(slave_fd)
+
+    deadline = time.monotonic() + 10.0
+    while not clone_started.exists() and time.monotonic() < deadline:
+        ready, _, _ = select.select([master_fd], [], [], 0.05)
+        if ready:
+            try:
+                os.read(master_fd, 4096)
+            except OSError:
+                break
+        if proc.poll() is not None:
+            break
+
+    assert clone_started.exists(), "git clone did not start in time"
+    proc.send_signal(signal.SIGTERM)
+    while True:
+        ready, _, _ = select.select([master_fd], [], [], 0.2)
+        if ready:
+            try:
+                if not os.read(master_fd, 4096):
+                    break
+            except OSError:
+                break
+        elif proc.poll() is not None:
+            break
+    os.close(master_fd)
+    rc = proc.wait(timeout=10)
+
+    assert rc != 0
+    remaining = [p.name for p in parent_dir.iterdir()]
+    assert remaining == [
+        ".msm-clone.preexisting"
+    ], f"Unexpected leftovers in {parent_dir}: {remaining}"
+    assert preexisting_file.read_text(encoding="utf-8") == "keep-preexisting-staging"
+    assert install_log.exists()

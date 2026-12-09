@@ -32,11 +32,13 @@ INITIAL_PWD="$(pwd)"
 
 TMP_BASE=""
 WORK_TMP_DIR=""
+WORK_TMP_DIR_OWNED=0
 USER_TMP_DIR=""
+USER_TMP_DIR_OWNED=0
 LOG_FILE=""
-LOG_IS_USER_SUPPLIED=0
+LOG_FILE_OWNED=0
 INSTALL_DIR=""
-CLONE_STAGING_DIR=""
+CLONE_STAGING_RECORD=""
 ACTIVE_STEP_PID=""
 INSTALL_COMPLETE=0
 
@@ -197,23 +199,34 @@ show_failure_card() {
 }
 
 cleanup_temp_resources() {
-    if [ -n "${CLONE_STAGING_DIR:-}" ] && [ -d "${CLONE_STAGING_DIR}" ]; then
-        rm -rf -- "${CLONE_STAGING_DIR}" 2>/dev/null || true
+    if [ "${DRY_RUN}" = "1" ]; then
+        return 0
     fi
-    if [ -n "${USER_TMP_DIR:-}" ] && [ "${USER_TMP_DIR}" != "${WORK_TMP_DIR:-}" ] && [ -d "${USER_TMP_DIR}" ]; then
+    if [ "${WORK_TMP_DIR_OWNED}" -eq 1 ] && [ -n "${CLONE_STAGING_RECORD:-}" ] && [ -f "${CLONE_STAGING_RECORD}" ]; then
+        local recorded_staging=""
+        IFS= read -r recorded_staging < "${CLONE_STAGING_RECORD}" || true
+        if [ -n "${recorded_staging}" ] && [ "${recorded_staging}" != "/" ] && [ -d "${recorded_staging}" ]; then
+            case "${recorded_staging##*/}" in
+                .msm-clone.*)
+                    rm -rf -- "${recorded_staging}" 2>/dev/null || true
+                    ;;
+            esac
+        fi
+    fi
+    if [ "${USER_TMP_DIR_OWNED}" -eq 1 ] && [ -n "${USER_TMP_DIR:-}" ] && [ "${USER_TMP_DIR}" != "${WORK_TMP_DIR:-}" ] && [ -d "${USER_TMP_DIR}" ]; then
         rm -rf -- "${USER_TMP_DIR}" 2>/dev/null || true
     fi
-    if [ -n "${WORK_TMP_DIR:-}" ] && [ -d "${WORK_TMP_DIR}" ]; then
+    if [ "${WORK_TMP_DIR_OWNED}" -eq 1 ] && [ -n "${WORK_TMP_DIR:-}" ] && [ -d "${WORK_TMP_DIR}" ]; then
         rm -rf -- "${WORK_TMP_DIR}" 2>/dev/null || true
     fi
-    if [ "${INSTALL_COMPLETE}" -eq 1 ] && [ "${LOG_IS_USER_SUPPLIED}" -eq 0 ] && [ -n "${LOG_FILE:-}" ] && [ -f "${LOG_FILE}" ]; then
+    if [ "${INSTALL_COMPLETE}" -eq 1 ] && [ "${LOG_FILE_OWNED}" -eq 1 ] && [ -n "${LOG_FILE:-}" ] && [ -f "${LOG_FILE}" ]; then
         rm -f -- "${LOG_FILE}" 2>/dev/null || true
     fi
 }
 
 handle_signal() {
     local sig_code="$1"
-    if [ -n "${ACTIVE_STEP_PID:-}" ]; then
+    if [ "${DRY_RUN}" != "1" ] && [ -n "${ACTIVE_STEP_PID:-}" ]; then
         if command -v pkill >/dev/null 2>&1; then
             pkill -TERM -P "${ACTIVE_STEP_PID}" 2>/dev/null || true
         fi
@@ -239,16 +252,23 @@ initialize_paths_and_logging() {
     fi
 
     if [ "${DRY_RUN}" = "1" ]; then
-        WORK_TMP_DIR="${TMP_BASE}/msm-install-dry-run"
-        USER_TMP_DIR="${WORK_TMP_DIR}"
-        LOG_FILE="${MSM_INSTALL_LOG:-${TMP_BASE}/msm-install.log}"
+        WORK_TMP_DIR=""
+        WORK_TMP_DIR_OWNED=0
+        USER_TMP_DIR=""
+        USER_TMP_DIR_OWNED=0
+        LOG_FILE=""
+        LOG_FILE_OWNED=0
+        CLONE_STAGING_RECORD=""
         return 0
     fi
 
     mkdir -p -- "${TMP_BASE}"
     WORK_TMP_DIR="$(mktemp -d "${TMP_BASE}/msm-install.XXXXXX")"
+    WORK_TMP_DIR_OWNED=1
     chmod 700 "${WORK_TMP_DIR}"
     USER_TMP_DIR="${WORK_TMP_DIR}"
+    USER_TMP_DIR_OWNED=0
+    CLONE_STAGING_RECORD="${WORK_TMP_DIR}/clone_staging.path"
 
     if [ -n "${MSM_INSTALL_LOG:-}" ]; then
         if [ -L "${MSM_INSTALL_LOG}" ]; then
@@ -264,12 +284,12 @@ initialize_paths_and_logging() {
                 fi
                 ;;
         esac
-        LOG_IS_USER_SUPPLIED=1
+        LOG_FILE_OWNED=0
         : > "${LOG_FILE}"
     else
         LOG_FILE="$(mktemp "${TMP_BASE}/msm-install-log.XXXXXX")"
+        LOG_FILE_OWNED=1
         chmod 600 "${LOG_FILE}"
-        LOG_IS_USER_SUPPLIED=0
     fi
 }
 
@@ -508,6 +528,7 @@ resolve_target_identity() {
 
     if [ "${DRY_RUN}" != "1" ] && [ "$(id -u)" -eq 0 ] && [ "${TARGET_USER}" != "root" ]; then
         USER_TMP_DIR="$(mktemp -d "${TMP_BASE}/msm-user.XXXXXX")"
+        USER_TMP_DIR_OWNED=1
         chown "${TARGET_USER}:${TARGET_GROUP}" "${USER_TMP_DIR}"
         chmod 700 "${USER_TMP_DIR}"
     fi
@@ -709,8 +730,9 @@ install_adoptium_java() {
     fi
 
     local download_url="https://api.adoptium.net/v3/binary/latest/${version}/ga/${os}/${arch}/jre/hotspot/normal/eclipse"
-    local tmp_tar="${USER_TMP_DIR}/java_${version}.tar.gz"
-    local staging_dir="${USER_TMP_DIR}/java_${version}_extract"
+    local tmp_base_dir="${USER_TMP_DIR:-${TMP_BASE}/msm-install-dry-run}"
+    local tmp_tar="${tmp_base_dir}/java_${version}.tar.gz"
+    local staging_dir="${tmp_base_dir}/java_${version}_extract"
 
     if [ "${DRY_RUN}" = "1" ]; then
         as_install_user curl --proto '=https' --tlsv1.2 -fsSL "${download_url}" -o "${tmp_tar}"
@@ -815,7 +837,7 @@ install_playit_debian() {
         return 0
     fi
 
-    local key_path="${WORK_TMP_DIR}/playit-cloud-key.gpg"
+    local key_path="${WORK_TMP_DIR:-${TMP_BASE}/msm-install-dry-run}/playit-cloud-key.gpg"
     local gpg_out="/etc/apt/trusted.gpg.d/playit.gpg"
     local list_path="/etc/apt/sources.list.d/playit-cloud.list"
     local repo_line="deb [signed-by=${gpg_out}] https://playit-cloud.github.io/ppa/data ./"
@@ -983,21 +1005,28 @@ prepare_checkout() {
     if [ ! -e "${INSTALL_DIR}" ] && as_install_user test -w "${parent_dir}"; then
         local staging_dir=""
         staging_dir="$(as_install_user mktemp -d "${parent_dir}/.msm-clone.XXXXXX")"
-        CLONE_STAGING_DIR="${staging_dir}"
+        if [ -n "${CLONE_STAGING_RECORD:-}" ]; then
+            printf '%s\n' "${staging_dir}" > "${CLONE_STAGING_RECORD}"
+        fi
         if ! as_install_user env GIT_TERMINAL_PROMPT=0 git clone -- "${REPO_URL}" "${staging_dir}"; then
             rm -rf -- "${staging_dir}" 2>/dev/null || true
-            CLONE_STAGING_DIR=""
+            rm -f -- "${CLONE_STAGING_RECORD:-}" 2>/dev/null || true
             log_error "Failed to clone repository from ${REPO_URL}"
             return 1
         fi
         if [ ! -f "${staging_dir}/msm.py" ] || [ ! -f "${staging_dir}/requirements.txt" ]; then
             rm -rf -- "${staging_dir}" 2>/dev/null || true
-            CLONE_STAGING_DIR=""
+            rm -f -- "${CLONE_STAGING_RECORD:-}" 2>/dev/null || true
             log_error "Cloned repository is missing msm.py or requirements.txt."
             return 1
         fi
-        as_install_user mv -- "${staging_dir}" "${INSTALL_DIR}"
-        CLONE_STAGING_DIR=""
+        if ! as_install_user mv -- "${staging_dir}" "${INSTALL_DIR}"; then
+            rm -rf -- "${staging_dir}" 2>/dev/null || true
+            rm -f -- "${CLONE_STAGING_RECORD:-}" 2>/dev/null || true
+            log_error "Failed to finalize repository checkout at ${INSTALL_DIR}"
+            return 1
+        fi
+        rm -f -- "${CLONE_STAGING_RECORD:-}" 2>/dev/null || true
     else
         if [ "$(id -u)" -eq 0 ] && [ "${TARGET_USER}" != "root" ] && [ -d "${INSTALL_DIR}" ] && ! as_install_user test -w "${INSTALL_DIR}"; then
             chown "${TARGET_USER}:${TARGET_GROUP}" "${INSTALL_DIR}"
@@ -1128,6 +1157,16 @@ print_success_card() {
     fi
     local line
     line="$(repeat_char '─' "$((w - 2))")"
+
+    if [ "${DRY_RUN}" = "1" ]; then
+        printf '\n%b╭%s╮%b\n' "${C_CYAN}" "${line}" "${C_RESET}"
+        printf '%b│%b  %b%s Dry run complete. No changes were made.%b\n' "${C_CYAN}" "${C_RESET}" "${C_BOLD}" "${GLYPH_CHECK}" "${C_RESET}"
+        printf '%b│%b\n' "${C_CYAN}" "${C_RESET}"
+        printf '%b│%b  Target directory:\n' "${C_CYAN}" "${C_RESET}"
+        printf '%b│%b    %b"%s"%b\n' "${C_CYAN}" "${C_RESET}" "${C_CYAN}" "${INSTALL_DIR}" "${C_RESET}"
+        printf '%b╰%s╯%b\n\n' "${C_CYAN}" "${line}" "${C_RESET}"
+        return 0
+    fi
 
     printf '\n%b╭%s╮%b\n' "${C_GREEN}" "${line}" "${C_RESET}"
     printf '%b│%b  %b%s MSM installed successfully!%b\n' "${C_GREEN}" "${C_RESET}" "${C_BOLD}" "${GLYPH_CHECK}" "${C_RESET}"
