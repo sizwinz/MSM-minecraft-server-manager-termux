@@ -214,6 +214,9 @@ cleanup_temp_resources() {
 handle_signal() {
     local sig_code="$1"
     if [ -n "${ACTIVE_STEP_PID:-}" ]; then
+        if command -v pkill >/dev/null 2>&1; then
+            pkill -TERM -P "${ACTIVE_STEP_PID}" 2>/dev/null || true
+        fi
         kill "${ACTIVE_STEP_PID}" 2>/dev/null || true
         wait "${ACTIVE_STEP_PID}" 2>/dev/null || true
         ACTIVE_STEP_PID=""
@@ -244,7 +247,7 @@ initialize_paths_and_logging() {
 
     mkdir -p -- "${TMP_BASE}"
     WORK_TMP_DIR="$(mktemp -d "${TMP_BASE}/msm-install.XXXXXX")"
-    chmod 700 -- "${WORK_TMP_DIR}"
+    chmod 700 "${WORK_TMP_DIR}"
     USER_TMP_DIR="${WORK_TMP_DIR}"
 
     if [ -n "${MSM_INSTALL_LOG:-}" ]; then
@@ -252,7 +255,7 @@ initialize_paths_and_logging() {
             log_error "Refusing symbolic link for log file: ${MSM_INSTALL_LOG}"
             exit 1
         fi
-        LOG_FILE="${MSM_INSTALL_LOG}"
+        LOG_FILE="$(resolve_abs_path "${MSM_INSTALL_LOG}")"
         case "${LOG_FILE}" in
             */*)
                 local log_parent="${LOG_FILE%/*}"
@@ -265,7 +268,7 @@ initialize_paths_and_logging() {
         : > "${LOG_FILE}"
     else
         LOG_FILE="$(mktemp "${TMP_BASE}/msm-install-log.XXXXXX")"
-        chmod 600 -- "${LOG_FILE}"
+        chmod 600 "${LOG_FILE}"
         LOG_IS_USER_SUPPLIED=0
     fi
 }
@@ -505,8 +508,8 @@ resolve_target_identity() {
 
     if [ "${DRY_RUN}" != "1" ] && [ "$(id -u)" -eq 0 ] && [ "${TARGET_USER}" != "root" ]; then
         USER_TMP_DIR="$(mktemp -d "${TMP_BASE}/msm-user.XXXXXX")"
-        chown "${TARGET_USER}:${TARGET_GROUP}" -- "${USER_TMP_DIR}"
-        chmod 700 -- "${USER_TMP_DIR}"
+        chown "${TARGET_USER}:${TARGET_GROUP}" "${USER_TMP_DIR}"
+        chmod 700 "${USER_TMP_DIR}"
     fi
 }
 
@@ -997,7 +1000,7 @@ prepare_checkout() {
         CLONE_STAGING_DIR=""
     else
         if [ "$(id -u)" -eq 0 ] && [ "${TARGET_USER}" != "root" ] && [ -d "${INSTALL_DIR}" ] && ! as_install_user test -w "${INSTALL_DIR}"; then
-            chown "${TARGET_USER}:${TARGET_GROUP}" -- "${INSTALL_DIR}"
+            chown "${TARGET_USER}:${TARGET_GROUP}" "${INSTALL_DIR}"
         fi
         if ! as_install_user env GIT_TERMINAL_PROMPT=0 git clone -- "${REPO_URL}" "${INSTALL_DIR}"; then
             log_error "Failed to clone repository into ${INSTALL_DIR}"
@@ -1071,7 +1074,7 @@ configure_python_environment() {
 
     if [ -d "${venv_dir}" ]; then
         if [ "$(id -u)" -eq 0 ] && [ "${TARGET_USER}" != "root" ] && ! as_install_user test -w "${venv_dir}"; then
-            chown -R "${TARGET_USER}:${TARGET_GROUP}" -- "${venv_dir}"
+            chown -R "${TARGET_USER}:${TARGET_GROUP}" "${venv_dir}"
         fi
 
         if [ ! -x "${venv_dir}/bin/python" ] || \

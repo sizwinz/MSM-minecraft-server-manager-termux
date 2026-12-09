@@ -1253,7 +1253,7 @@ def test_interrupted_install_cleans_up_temp_files_and_interactive_pty_works(
     scratch_tmp.mkdir()
     install_dir = tmp_path / "interrupted-dir"
 
-    _write_stub(fake_bin, "apk", "sleep 10\n")
+    _write_stub(fake_bin, "apk", "sleep 2\n")
     bash = _working_bash()
     env = _build_env(
         fake_bin,
