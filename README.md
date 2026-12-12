@@ -1,36 +1,50 @@
 <div align="center">
 
-<img src="assets/MSM.svg" alt="MSM project logo" width="180" />
+<img src="assets/MSM.svg" alt="MSM - Minecraft Server Manager" width="144" />
 
 # MSM - Minecraft Server Manager
 
-**High-performance, production-grade cross-platform Minecraft server manager.**  
-*Multi-platform runtime • Process backend abstraction • Upstream binary lifecycle • Dual tunnel bridging • Telemetry*
+**Cross-platform terminal suite for deploying, supervising, and tunneling Minecraft servers.**
+
+*Multi-OS Runtime • Process Backend Abstraction • Upstream API Provisioning • Playit & Ngrok Bridging • SQLite Telemetry*
 
 <br/>
 
-[![Version](https://img.shields.io/badge/version-6.0-22c55e?style=flat-square)](core/constants.py)
-[![Python](https://img.shields.io/badge/python-3.10+-3b82f6?style=flat-square&logo=python&logoColor=white)](https://python.org)
-[![Platform](https://img.shields.io/badge/platform-Linux_%7C_Termux_%7C_Windows_%7C_macOS_%7C_WSL_%7C_FreeBSD-f97316?style=flat-square)](https://github.com/sizwinz/MSM-minecraft-server-manager-termux)
-[![License](https://img.shields.io/badge/license-MIT-64748b?style=flat-square)](LICENSE)
-[![Code Style](https://img.shields.io/badge/code%20style-black-000000?style=flat-square)](https://github.com/psf/black)
-[![Linter](https://img.shields.io/badge/linter-flake8-4b5563?style=flat-square)](https://flake8.pycqa.org)
+[![Version](https://img.shields.io/badge/version-6.0-6baa65?style=flat-square)](core/constants.py)
+[![Python](https://img.shields.io/badge/python-3.10%2B-3b82f6?style=flat-square&logo=python&logoColor=white)](https://python.org)
+[![Platforms](https://img.shields.io/badge/platforms-Linux%20%7C%20Termux%20%7C%20Windows%20%7C%20macOS%20%7C%20WSL%20%7C%20FreeBSD-ea580c?style=flat-square)](#platform-support-matrix)
+[![CI](https://img.shields.io/github/actions/workflow/status/sizwinz/MSM-minecraft-server-manager-termux/ci.yml?branch=main&style=flat-square&label=ci)](https://github.com/sizwinz/MSM-minecraft-server-manager-termux/actions/workflows/ci.yml)
+[![Code Style](https://img.shields.io/badge/code%20style-black-18181b?style=flat-square)](https://github.com/psf/black)
+[![License](https://img.shields.io/badge/license-MIT-475569?style=flat-square)](LICENSE)
 
 <br/>
 
-<img src="assets/msm.png" alt="MSM Interactive Terminal Interface" width="450" />
+<table>
+  <tr>
+    <th align="center">Desktop (Windows Terminal)</th>
+    <th align="center">Mobile (Android Termux)</th>
+  </tr>
+  <tr>
+    <td align="center" valign="middle">
+      <img src="assets/msm-windows.png" alt="MSM v6.0 on Windows Terminal" width="560" />
+    </td>
+    <td align="center" valign="middle">
+      <img src="assets/msm-termux.png" alt="MSM v6.0 on Android Termux" width="210" />
+    </td>
+  </tr>
+</table>
 
 <br/>
-<br/>
 
-[Platform Support](#platform-support-matrix) •
-[Architecture](#architecture) •
-[Supported Flavors](#supported-server-flavors) •
-[Installation](#installation) •
-[CLI Reference](#cli-reference) •
-[Java & PHP Matrix](#runtime-compatibility-matrices) •
-[Configuration](#configuration-reference) •
-[Development & Testing](#development)
+[Overview](#overview) ·
+[Platforms](#platform-support-matrix) ·
+[Flavors](#supported-server-flavors) ·
+[Compatibility](#runtime-compatibility) ·
+[Install](#installation) ·
+[CLI Reference](#cli-reference) ·
+[Architecture](#architecture) ·
+[Configuration](#configuration-reference) ·
+[Development](#development-and-verification)
 
 </div>
 
@@ -38,187 +52,333 @@
 
 ## Overview
 
-MSM is a lightweight, zero-GUI management suite designed to deploy, operate, and supervise Minecraft server instances across diverse operating systems: from Android mobile devices running Termux to Linux distributions, Windows 10/11, macOS (Intel & Apple Silicon), WSL1/WSL2, and FreeBSD.
+**MSM** is a zero-GUI, Python 3.10+ terminal management suite built to install, run, monitor, back up, and expose Minecraft server instances across desktop, server, and mobile environments: from **Android (Termux)** to **Linux**, **Windows 10/11**, **macOS**, **WSL1/WSL2**, and **FreeBSD**.
 
-It orchestrates server binaries directly from upstream vendor APIs, abstracts process lifecycles across GNU `screen`, headless POSIX process groups, and Windows process trees, captures system telemetry into an atomic SQLite database, manages ZIP world backups with Zip-Slip attack mitigation, and provisions public tunnel endpoints via `playit` and `ngrok`.
+### Core Capabilities
+
+- **Upstream Binary Provisioning**: Pulls official builds, loaders, and checksums from PaperMC Fill v3 (`paper`, `folia`), Purpur v2, Mojang Version Manifest v2 (`vanilla`), FabricMC Meta, QuiltMC Meta (with isolated multi-stage installer cleanup), and GitHub Releases (`PocketMine-MP`).
+- **Process Backend Abstraction**: Abstracts lifecycle control across GNU `screen` sessions (with interactive attach), headless `native_posix` process groups, and `windows` process trees tracked via `.msm.process.json` and `.msm.pid`.
+- **Strict Runtime Gating**: Enforces Minecraft-to-Java major-version compatibility (`8`, `17`, `21`, `25`) and verifies PocketMine-MP PHP builds for Zend Thread Safety (ZTS) and `pmmpthread` (including automatic `pmmp/PHP-Binaries` downloads and Termux `glibc-runner`/`grun` support).
+- **Dual Public Tunneling**: Integrates `playit.gg` (browser-claim polling, automated API mapping, TCP/UDP support, and diagnostics) alongside `ngrok` (isolated per-server local inspection APIs, auto-download, and TCP forwarding).
+- **Atomic State and Safe Backups**: Uses atomic `.tmp` configuration swaps with schema v2 migration, SQLite WAL telemetry (`msm.db`), RCON-coordinated live world saves (`save-off` / `save-all flush` / `save-on`), and Zip-Slip/symlink-safe archive extraction (`safe_extract_zip`, `safe_extract_tar`).
 
 ---
 
 ## Platform Support Matrix
 
-| Platform | Environments / Architectures | Process Backend | Console Mode | Java Provisioning | PocketMine (PMMP) |
+| Platform | Target Environments and Architectures | Process Backend | Console and Command Control | Java Provisioning | PocketMine-MP PHP |
 |---|---|---|---|---|---|
-| **Linux** | Debian, Ubuntu, Arch, Fedora, Alpine, openSUSE, Void (`x86_64`, `aarch64`, `armv7`) | `screen` or `native_posix` | Full Screen Attach / Live Log Tail | Adoptium JRE (8, 17, 21, 25); native OpenJDK packages on Alpine | Compatible 64-bit PMMP PHP |
-| **Android (Termux)** | Termux on Android 7+ (`aarch64`, `armv7`, `x86_64`) | `screen` or `native_posix` | Full Screen Attach / Live Log Tail | Termux `pkg` (`tur-repo`) | Compatible 64-bit PMMP PHP |
-| **Windows** | Windows 10 & 11 (`x86_64`, `arm64`) | `windows` | Live Log Tail & Command Dispatch | Adoptium JRE / Winget / PATH | Custom PMMP PHP Binaries |
-| **macOS** | macOS 12+ (Intel `x86_64` & Apple Silicon `arm64`) | `screen` or `native_posix` | Full Screen Attach / Live Log Tail | Adoptium JRE / Homebrew | Custom PMMP PHP Binaries |
-| **WSL (WSL1 / WSL2)** | Ubuntu, Debian, Arch on Windows Subsystem for Linux | `screen` or `native_posix` | Full Screen Attach / Live Log Tail | Adoptium JRE / System pkgs | System PHP |
-| **FreeBSD** | FreeBSD 13+ (`amd64`, `aarch64`) | `native_posix` or `screen` | Screen Attach (if installed) / Log Tail | FreeBSD `pkg` (openjdk17/21) | Custom compatible PHP with PMMP threading extensions |
+| **Linux** | Debian, Ubuntu, Arch, Fedora, Alpine, openSUSE, Void (`x86_64`, `arm64`, `armv7`) | `screen` (default if installed) or `native_posix` | Screen attach + live log tail + RCON | Adoptium JRE (`8`, `17`, `21`, `25`); OpenJDK `apk` packages on Alpine | Auto-provisioned ZTS PHP (`x86_64`, `arm64`) |
+| **Android (Termux)** | Termux on Android 7+ (`arm64`, `armv7`, `x86_64`) | `screen` (default if installed) or `native_posix` | Screen attach + live log tail + RCON | Termux `pkg` (`openjdk-17`, `openjdk-21`, `openjdk-25`) | Termux `pkg` or `pmmp/PHP-Binaries` (`glibc-runner`/`grun` on `x86_64`) |
+| **Windows** | Windows 10 and 11 (`x86_64`, `arm64`) | `windows` | Live log tail + RCON | Adoptium / `winget` / `PATH` | Auto-provisioned (`x86_64`); manual ZTS PHP on `arm64` |
+| **macOS** | macOS 12+ (Intel `x86_64`, Apple Silicon `arm64`) | `native_posix` (default) or `screen` | Live log tail + RCON (+ Screen attach if installed) | Adoptium JRE / Homebrew | Auto-provisioned ZTS PHP (`arm64`, `x86_64`) |
+| **WSL** | Ubuntu, Debian, Arch on WSL1 / WSL2 | `screen` or `native_posix` | Screen attach + live log tail + RCON | Adoptium JRE / distro packages | Auto-provisioned ZTS PHP (`x86_64`, `arm64`) |
+| **FreeBSD** | FreeBSD 13+ (`amd64`, `aarch64`) | `native_posix` (default) or `screen` | Live log tail + RCON (+ Screen attach if installed) | FreeBSD `pkg` (`openjdk17`, `openjdk21`) | Custom ZTS + `pmmpthread` build required |
 
-This table describes implementation support, not completed live validation on every OS and CPU. CI is configured for Windows, Linux and macOS; FreeBSD and physical Android still require device testing. PocketMine requires a compatible 64-bit PHP runtime with ZTS and threading extensions; standard system PHP alone is insufficient. Automatic provisioning depends on matching upstream binaries. Windows ARM64 and FreeBSD may require a custom runtime.
+> [!NOTE]
+> Automated CI validates the test suite on Ubuntu, Windows, and macOS (Python 3.10-3.13) and runs `install.sh` smoke installs in Alpine, Debian, and Arch containers. Physical Android/Termux and FreeBSD hardware coverage requires live device runs.
 
-Native Windows/POSIX backends use RCON for console commands and graceful Minecraft shutdown; a retained stdin console is not implemented. PocketMine command control therefore requires GNU Screen where available or an independently configured RCON integration. Windows process cleanup uses process-tree traversal, not Job Objects. Alpine and FreeBSD installations may need additional OpenJDK packages for the selected Minecraft version, configured through `java_homes`.
-
----
-
-## Architecture
-
-```
-                                +-----------------------------------+
-                                |            msm.py CLI             |
-                                |     (Interactive TUI Menus)       |
-                                +-----------------+-----------------+
-                                                  |
-                                      +-----------v-----------+
-                                      |    RuntimeManager     |
-                                      +-----------+-----------+
-                                                  |
-                        +-------------------------+-------------------------+
-                        |                                                   |
-            +-----------v-----------+                           +-----------v-----------+
-            | ServerInstance ("sv1")|                           | ServerInstance ("sv2")|
-            +-----------+-----------+                           +-----------+-----------+
-                        |                                                   |
-      +-----------------+-----------------+               +-----------------+-----------------+
-      |                 |                 |               |                 |                 |
-+-----v-----+     +-----v-----+     +-----v-----+   +-----v-----+     +-----v-----+     +-----v-----+
-|  Backend  |     |  Monitor  |     |  Tunnel   |   |  Backend  |     |  Monitor  |     |  Tunnel   |
-| (Screen / |     |  Thread   |     |  Process  |   | (Screen / |     |  Thread   |     |  Process  |
-|  POSIX /  |     |  (60s)    |     |(playit/   |   |  POSIX /  |     |  (60s)    |     |(playit/   |
-|  Windows) |     +-----+-----+     | ngrok)    |   |  Windows) |     +-----+-----+     | ngrok)    |
-| .msm.pid  |           |           +-----------+   | .msm.pid  |           |           +-----------+
-+-----------+           |                           +-----------+           |
-                        |                                                   |
-                        +-------------------------+-------------------------+
-                                                  |
-                                      +-----------v-----------+
-                                      |    DatabaseManager    |
-                                      |  (SQLite in WAL Mode) |
-                                      +-----------+-----------+
-                                                  |
-                                 +----------------v----------------+
-                                 |         PathService             |
-                                 |  - config.json (Atomic swap)    |
-                                 |  - msm.db      (Metrics/Logs)   |
-                                 |  - msm.log     (Rotating log)   |
-                                 +---------------------------------+
-```
+> [!IMPORTANT]
+> Headless `native_posix` and `windows` backends do not retain a live `stdin` pipe; MSM automatically provisions local RCON (`127.0.0.1:25575`) to dispatch console commands and graceful `stop` signals. PocketMine-MP command input requires GNU `screen` or an independent RCON integration. Windows cleanup uses `psutil` recursive process-tree traversal rather than Job Objects.
 
 ---
 
 ## Supported Server Flavors
 
-| Flavor | Runtime | Default Port | Min RAM | Upstream Binary Source |
-|---|---|---|---|---|
-| **PaperMC** | Java | `25565` | 512 MB | PaperMC v2 API: versioned build artifact |
-| **Purpur** | Java | `25565` | 512 MB | Purpur API: latest build stream per version |
-| **Folia** | Java | `25565` | 1024 MB | PaperMC v2 API (Folia project builds) |
-| **Vanilla** | Java | `25565` | 512 MB | Mojang Official Version Manifest (Release / Snapshot) |
-| **Fabric** | Java | `25565` | 768 MB | FabricMC Meta: loader + server installer |
-| **Quilt** | Java | `25565` | 768 MB | QuiltMC Meta: multi-stage installer isolation |
-| **PocketMine-MP** | PHP | `19132` | 256 MB | GitHub Releases: official `.phar` release |
+| Flavor | Runtime | Default Port | Min RAM | Snapshots | Upstream Binary Source |
+|---|---|---|---|---|---|
+| **PaperMC** | Java | `25565` (TCP) | 512 MB | Yes | PaperMC Fill v3 API (`fill.papermc.io/v3/projects/paper`) with SHA-256 verification |
+| **Purpur** | Java | `25565` (TCP) | 512 MB | No | Purpur v2 API (`api.purpurmc.org/v2/purpur`) |
+| **Folia** | Java | `25565` (TCP) | 1024 MB | No | PaperMC Fill v3 API (`fill.papermc.io/v3/projects/folia`) with SHA-256 verification |
+| **Vanilla** | Java | `25565` (TCP) | 512 MB | Yes | Mojang Version Manifest v2 (`piston-meta.mojang.com`) with SHA-1 and size verification |
+| **Fabric** | Java | `25565` (TCP) | 768 MB | Yes | FabricMC Meta v2 (`meta.fabricmc.net/v2/versions`) loader + server JAR |
+| **Quilt** | Java | `25565` (TCP) | 768 MB | Yes | QuiltMC Meta v3 (`meta.quiltmc.org/v3/versions`) via isolated multi-stage installer |
+| **PocketMine-MP** | PHP | `19132` (UDP) | 256 MB | Yes | GitHub Releases (`pmmp/PocketMine-MP`) official `.phar` |
 
 ---
 
-## Runtime Compatibility Matrices
+## Runtime Compatibility
 
 ### Java Compatibility Matrix
 
-MSM enforces a strict Java compatibility policy to prevent server crashes caused by JDK module system and reflection restrictions:
+MSM inspects `java -version` across custom `java_homes`, system `PATH`, and platform JDK directories, enforcing strict version rules before launch (`utils/system.py`):
 
-| Minecraft Version Range | Required Java | Compatible Runtime Policy |
+| Minecraft Version | Required Java | Compatibility Policy |
 |---|---|---|
-| `<= 1.16.5` | **Java 8** | **Strict Exact Match Only**. Running Minecraft 1.16 or older on Java 17/21/25 is strictly rejected because legacy internal reflection fails. |
-| `1.17` to `1.20.4` | **Java 17** | **Java 17 preferred**. Java 21 is permitted as a certified fallback with a warning. Java 8 is rejected. |
-| `>= 1.20.5` | **Java 21** | **Java 21 preferred**. Java 25 is permitted as a certified fallback with a warning. Java 17 or older is rejected. |
-| Modern / Future (`>= 26.x`) | **Java 25** | **Java 25 preferred**. Older Java runtimes are rejected. |
+| `<= 1.16.5` | **Java 8** | **Strict exact match only.** Java 17, 21, and 25 are rejected because legacy internal reflection breaks. |
+| `1.17` to `1.20.4` | **Java 17** | **Java 17 preferred.** Java 21 or 25 permitted as a fallback with warning. Java 8 is rejected. |
+| `1.20.5` to `25.x` | **Java 21** | **Java 21 preferred.** Java 25 permitted as a fallback with warning. Java 17 and older are rejected. |
+| `>= 26.x` | **Java 25** | **Strict exact match.** Older Java runtimes are rejected. |
 
-### PocketMine-MP PHP Matrix
+### PocketMine-MP PHP Requirements
 
-- PocketMine-MP 5.x requires **PHP 8.2+ with ZTS (Zend Thread Safety) and the `pmmpthread` extension**.
-- Standard non-ZTS system PHP builds will not start PocketMine. On Termux, MSM provisions ZTS PHP from `tur-repo`. On Windows and macOS, provision a certified PMMP binary build in `~/.config/msm/php/`.
+- PocketMine-MP 5.x requires **PHP 8.2+ compiled with ZTS (Zend Thread Safety) and the `pmmpthread` extension** (plus `yaml` support). Standard NTS system PHP packages will fail validation and are rejected.
+- On supported architectures, MSM automatically searches `php_path`, `<server>/bin/`, `COMMON_PHP_BASES`, and `PATH`, and can download prebuilt archives from `pmmp/PHP-Binaries` into the platform `php_dir`.
+- On Termux `x86_64`, prebuilt `pmmp/PHP-Binaries` require `glibc-runner` (`pkg install glibc-repo -y && pkg install glibc-runner -y`) or a `proot-distro` Linux environment.
 
 ---
 
 ## Installation
 
-### Automated Install
+### Linux, macOS, FreeBSD, and Termux (Android)
 
-#### Linux, macOS, FreeBSD, and Termux (Android)
 ```bash
 curl -fsSL https://raw.githubusercontent.com/sizwinz/MSM-minecraft-server-manager-termux/main/install.sh | bash
 ```
 
-On minimal Alpine Linux containers or installations that only ship `ash` and `wget`, install `bash` and `curl` first:
+On minimal Alpine Linux containers that only ship `ash` and `wget`, install `bash` and `curl` first:
+
 ```sh
 apk add --no-cache bash curl
 ```
 
-**Installer options & troubleshooting:**
-- **Custom directory**: set `MSM_INSTALL_DIR="/path/to/msm"` (or run `bash install.sh --dir "/path/to/msm"`). Running `bash install.sh` inside an existing checkout reuses that directory.
-- **Verbose / dry-run**: set `VERBOSE=1` (or pass `--verbose`) for live output, or `MSM_INSTALL_DRY_RUN=1` (`--dry-run`) to preview commands without modifying files.
-- **Failure diagnostics**: if a fatal step fails, the installer prints the failed step, log file location, and recent log lines. Optional integrations (such as `playit` or `php-cli`) log warnings without aborting installation.
-- **Repeated runs**: re-running `install.sh` reuses valid checkouts and virtual environments without removing server data or configurations.
+#### Installer Flags and Environment Variables
 
-#### Windows 10 / 11 (PowerShell)
+| Option / Variable | Purpose |
+|---|---|
+| `-d`, `--dir`, `--install-dir <path>` / `MSM_INSTALL_DIR` | Install into a custom directory (running inside an existing checkout reuses it automatically). |
+| `-v`, `--verbose` / `VERBOSE=1` | Stream live command output during installation. |
+| `-n`, `--dry-run` / `MSM_INSTALL_DRY_RUN=1` | Preview planned package, Java, clone, and venv actions with zero filesystem mutations. |
+| `MSM_INSTALL_LOG=<path>` | Override the installation log file path. |
+| `NO_COLOR=1` | Disable ANSI escape sequences in installer and MSM output. |
+
+Re-running `install.sh` reuses valid checkouts and Python virtual environments without touching server data or `config.json`. Optional packages (such as `playit` or `php-cli`) emit warnings without aborting setup, and fatal errors print the failed step, log path, and recent log lines.
+
+### Windows 10 and 11 (PowerShell)
+
 ```powershell
 irm https://raw.githubusercontent.com/sizwinz/MSM-minecraft-server-manager-termux/main/install.ps1 | iex
 ```
 
----
+`install.ps1` verifies Python 3.10+, Git, and Java availability, provisions `.venv`, installs `requirements.txt`, and generates `msm.cmd` and `msm.ps1` launchers in `%USERPROFILE%\MSM-minecraft-server-manager-termux` (or the current checkout directory).
 
-## CLI Reference & Diagnostics
-
-Run platform diagnostics in non-interactive / CI / debugging mode:
+<details>
+<summary>Manual Installation (All Platforms)</summary>
 
 ```bash
-python msm.py --diagnostics
+git clone https://github.com/sizwinz/MSM-minecraft-server-manager-termux.git
+cd MSM-minecraft-server-manager-termux
+
+python -m venv .venv
+source .venv/bin/activate  # Windows PowerShell: .venv\Scripts\Activate.ps1
+
+python -m pip install --upgrade pip
+python -m pip install -r requirements.txt
+python msm.py
 ```
 
-Output example:
+</details>
+
+---
+
+## CLI Reference
+
+### Entry-Point Flags
+
+| Command | Behavior |
+|---|---|
+| `python msm.py` | Launch the interactive server picker and HUD. |
+| `python msm.py --diagnostics` (or `-d`) | Print host detection, storage paths, and `PlatformCapabilities` as JSON and exit. |
+| `python msm.py --debug` (or `-v`) | Start the interactive CLI with verbose `DEBUG` terminal logging enabled. |
+
+### Interactive HUD Controls and Commands
+
+| Shortcut / Command | Action |
+|---|---|
+| `1` / `start` / `stop` | Start the active server or perform a graceful stop (RCON/Screen `stop`, escalating to terminate/kill). |
+| `2` / `console` / `logs` | Open live log tail viewer with inline command send (`s`) and GNU Screen attach (`a`). |
+| `3` / `restart` | Gracefully stop and restart the active server. |
+| `4` / `kill` | Force-terminate the server process tree immediately. |
+| `5` / `tunnels` | Open the Tunnel Manager (`playit.gg` claim/mapping wizard, `ngrok` wizard, diagnostics, protocol/host settings). |
+| `6` / `properties` | Quick-toggle top `server.properties` keys (`online-mode`, `pvp`, `difficulty`, `gamemode`, `white-list`, `max-players`, `view-distance`, `motd`) or set custom `key=value`. |
+| `7` / `backups` | Create manual world backups, list/restore/delete ZIP archives, and configure scheduled auto-backup intervals. |
+| `s` / `switch` | Switch active server context (`use <name>` or `use <index>` also works directly). |
+| `n` / `new` | Launch the server creation wizard (flavor, version/snapshot selection, RAM, port, EULA). |
+| `d` / `delete` | Permanently delete the active server directory and configuration after `DELETE` confirmation. |
+| `cmd <command>` / `rcon <command>` | Dispatch a server console command immediately via RCON or GNU Screen. |
+| `set <key>=<value>` | Update a key in `server.properties` and sync `config.json` from the prompt. |
+| `q` / `quit` / `exit` | Exit MSM (optionally leaving running servers active in the background). |
+
+<details>
+<summary>Example Output: <code>python msm.py --diagnostics</code></summary>
+
 ```json
 {
   "system": "Windows",
   "os_type": "windows",
   "variant": "standard",
   "architecture": "x86_64",
-  "raw_arch": "AMD64",
-  "release": "10.0.26100",
-  "python_version": "3.12.0",
+  "raw_arch": "amd64",
+  "release": "11",
+  "python_version": "3.14.10",
   "is_wsl": false,
+  "wsl_version": null,
   "is_termux": false,
+  "is_windows": true,
+  "is_macos": false,
+  "is_linux": false,
+  "is_freebsd": false,
+  "package_manager": "winget",
+  "terminal_interactive": false,
+  "supports_ansi_colors": false,
+  "supports_unicode_glyphs": true,
+  "terminal_width": 60,
   "capabilities": {
-    "supported_backends": ["windows"],
+    "supported_backends": [
+      "windows"
+    ],
     "default_backend": "windows",
     "supports_screen": false,
     "supports_posix_signals": false,
     "supports_windows_process_groups": true,
-    "supports_pocketmine_binary": false,
+    "supports_job_objects": false,
     "supports_java_provisioning": true,
-    "supports_console_attachment": false
+    "supports_pocketmine_binary": true,
+    "supports_file_permissions": false,
+    "supports_rcon": true,
+    "supported_tunnels": [
+      "playit",
+      "ngrok"
+    ],
+    "supports_console_attachment": false,
+    "notes": [
+      "Windows native process backend active.",
+      "Console attach unsupported on Windows without screen."
+    ]
   }
 }
 ```
 
+</details>
+
 ---
 
-## Development & Verification
+## Architecture
 
-### Running Automated Checks
+### System Flow
+
+```text
++-----------------------------------------------------------------------------+
+|                          msm.py  ->  ui/cli.py                              |
+|        Interactive HUD, Wizards, Live Log Tail, --diagnostics / --debug     |
++--------------------------------------+--------------------------------------+
+                                       |
+                                       v
++-----------------------------------------------------------------------------+
+|                              RuntimeManager                                 |
+|             Manages isolated ServerInstance objects per server              |
++--------------------------------------+--------------------------------------+
+                                       |
+        +------------------------------+------------------------------+
+        |                              |                              |
+        v                              v                              v
++---------------+             +-----------------+             +---------------+
+| FlavorAdapter |             | ProcessManager  |             | Tunnel Layer  |
+| paper, purpur,|             | ScreenBackend   |             | playit.gg API |
+| folia, vanilla|             | NativePosix     |             | + daemon      |
+| fabric, quilt,|             | WindowsBackend  |             | ngrok + local |
+| pocketmine    |             | (.msm.pid /     |             | inspect API   |
++---------------+             |  .msm.process)  |             +---------------+
+                              +--------+--------+
+                                       |
+         +-----------------------------+-----------------------------+
+         |                             |                             |
+         v                             v                             v
++-----------------+           +-----------------+           +-----------------+
+| Monitor Thread  |           | Auto-Restart    |           | Backup Thread   |
+| (60s CPU/RAM -> |           | Thread (crash   |           | (RCON flush +   |
+|  msm.db)        |           |  recovery)      |           |  safe ZIP)      |
++--------+--------+           +-----------------+           +--------+--------+
+         |                                                           |
+         +-----------------------------+-----------------------------+
+                                       |
+                                       v
++-----------------------------------------------------------------------------+
+|                    ConfigManager  +  DatabaseManager  +  PathService        |
+|    config.json (Atomic swap, v2)  |  msm.db (SQLite WAL)  |  msm.log        |
++-----------------------------------------------------------------------------+
+```
+
+### Repository Structure
+
+```text
+MSM-minecraft-server-manager-termux/
+├── msm.py              # CLI entry point
+├── core/               # RuntimeManager, ServerInstance, ConfigManager, constants
+│   └── adapters/       # Flavor-specific install/validate/launch adapters
+├── platforms/          # OS/arch/WSL/Termux detection, capability flags, PathService
+├── process/            # ProcessBackend abstraction (screen, native_posix, windows)
+├── db/                 # SQLite WAL persistence (sessions, metrics, backups, errors)
+├── ui/                 # Terminal HUD, menus, ANSI colors, ASCII/NO_COLOR fallback
+├── utils/              # HTTP catalogs, RCON, Playit/Ngrok, ZIP/TAR safety, Java/PHP checks
+├── tests/              # Pytest regression and integration test suite
+├── install.sh          # Cross-platform POSIX installer (Linux, Termux, macOS, FreeBSD)
+└── install.ps1         # Windows PowerShell installer + msm.cmd / msm.ps1 launchers
+```
+
+---
+
+## Configuration Reference
+
+### Platform Storage Layout (`PathService`)
+
+| Platform | Config and Credentials | Server Data and Database | Logs and Cache |
+|---|---|---|---|
+| **Termux (Android)** | `~/.config/msm/` | `~/minecraft-<name>/`, `~/.config/msm/msm.db` | `~/.config/msm/msm.log`, `~/.config/msm/cache/` |
+| **Linux / WSL / FreeBSD** | `$XDG_CONFIG_HOME/msm/` (fallback `~/.config/msm/`) | `~/minecraft-<name>/` (or `$XDG_DATA_HOME/msm/servers/<name>/`), `~/.local/share/msm/msm.db` | `~/.local/share/msm/logs/msm.log`, `~/.cache/msm/` |
+| **Windows** | `%APPDATA%\MSM\config.json` | `%LOCALAPPDATA%\MSM\servers\<name>\`, `msm.db` | `%LOCALAPPDATA%\MSM\logs\msm.log`, `cache\` |
+| **macOS** | `~/Library/Application Support/MSM/config.json` | `~/Library/Application Support/MSM/servers/<name>/` | `~/Library/Logs/MSM/msm.log`, `~/Library/Caches/MSM/` |
+
+Existing legacy `~/.config/msm/` configs and `~/minecraft-<name>/` server directories are detected and preserved automatically across upgrades.
+
+### Key Configuration Fields (`config.json`)
+
+- **Global keys (`DEFAULT_CONFIG`)**: `schema_version` (`2`), `current_server`, `java_homes` (map of major version `"8"`, `"17"`, `"21"`, `"25"` to JDK paths), `php_path`, and `tunnel_defaults`.
+- **Per-server keys (`DEFAULT_SERVER_CONFIG`)**: `server_flavor`, `server_version`, `ram_mb` (default `2048`), `process_backend` (`auto`, `screen`, `native_posix`, `windows`), `server_dir`, `auto_restart`, `runtime.launch_arguments`, `backup_settings` (`enabled`, `interval_hours`), `tunnel` (`enabled`, `provider`, `protocol`, `local_host`, `local_port`, `playit_tunnel_id`, `ngrok_config_path`), `rcon`, and `server_settings`.
+
+### Per-Server Runtime Files
+
+Each managed server directory stores ephemeral and provider state alongside world data:
+
+- `.msm.process.json` and `.msm.pid`: Active process metadata and PID ownership verification.
+- `.msm.session`: Active SQLite session ID for uptime and crash tracking.
+- `.msm.tunnel.pid`, `.msm.<provider>.log`: Isolated tunnel process tracking and logs.
+- `.msm.playit.secret`, `.msm.playit.endpoint`, `.msm.ngrok.endpoint`: Per-server tunnel credentials and cached endpoints.
+
+---
+
+## Development and Verification
+
+Install development dependencies (`flake8`, `black`, `pytest`) alongside runtime dependencies:
 
 ```bash
-# Linting check
+python -m pip install -r requirements.txt -r requirements-dev.txt
+```
+
+Run the CI-equivalent checks before submitting changes:
+
+```bash
+# Linting (100-char line limit)
 python -m flake8 --jobs=1 .
 
-# Code style check
+# Formatting check
 python -m black --check .
 
-# Full automated test suite (94 tests)
+# Test suite
 python -m pytest
 
-# Bytecode compilation verification
+# Bytecode syntax and import verification
 python -m compileall msm.py core db ui utils tests platforms process
 ```
+
+When modifying `install.sh`, also validate shell syntax and static analysis:
+
+```bash
+bash -n install.sh
+shellcheck -S info install.sh
+```
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for architectural invariants, commit conventions, and pull request guidelines.
 
 ---
 
